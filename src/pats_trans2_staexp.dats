@@ -244,7 +244,7 @@ of // case+
 ) : s2rt // end of [val]
 //
 in
-  s2var_make_id_srt(s1a.s1arg_sym, s2t)
+  s2var_make_id_srt_loc(s1a.s1arg_loc, s1a.s1arg_sym, s2t)
 end // end of [s1arg_trup]
 
 implement
@@ -294,14 +294,14 @@ case+
 s1a.s1arg_srt
 of (* case *)
 | None() =>
-    s2var_make_id_srt(s1a.s1arg_sym, s2t0)
+    s2var_make_id_srt_loc(s1a.s1arg_loc, s1a.s1arg_sym, s2t0)
   // end of [None]
 | Some(s1t) => let
     val s2t = s1rt_tr(s1t)
     val okay = s2rt_ltmat1(s2t0, s2t)
     val () = if ~okay then auxerr (s1a, s2t, s2t0)
   in
-    s2var_make_id_srt(s1a.s1arg_sym, s2t0) // HX: yes, [s2t0] should be used!
+    s2var_make_id_srt_loc(s1a.s1arg_loc, s1a.s1arg_sym, s2t0) // HX: yes, [s2t0] should be used!
   end // end of [Some]
 //
 end (* end of [s1arg_trdn] *)
@@ -2450,7 +2450,7 @@ fun auxsrt (
 ) : void =
   case+ ids of
   | list_cons (id, ids) => let
-      val s2v = s2var_make_id_srt (id.i0de_sym, s2t1)
+      val s2v = s2var_make_id_srt_loc (id.i0de_loc, id.i0de_sym, s2t1)
       val () = the_s2expenv_add_svar (s2v)
       val () = s2vs := list_vt_cons (s2v, s2vs);
     in
@@ -2484,7 +2484,7 @@ fun auxsub2 (
 ) : void = case+ ids of
   | list_cons (id, ids) => let
       val s2v =
-        s2var_make_id_srt (id.i0de_sym, s2t1)
+        s2var_make_id_srt_loc (id.i0de_loc, id.i0de_sym, s2t1)
       // end of [val]
       val () = the_s2expenv_add_svar (s2v)
       val () = s2vs := list_vt_cons (s2v, s2vs)
@@ -2634,7 +2634,7 @@ of // of [case+]
       | S2TEsub (_, s2t, _) => s2t
       | S2TEerr () => s2rt_err ()
     ) : s2rt // end of [val]
-    val s2v_new = s2var_make_id_srt (id, s2t)
+    val s2v_new = s2var_make_id_srt_loc (s1te0.s1rtext_loc, id, s2t)
     val (pfenv | ()) = the_s2expenv_push_nil ()
     val () = the_s2expenv_add_svar (s2v_new)
     val s2ps = s1explst_trdn_bool (s1ps)

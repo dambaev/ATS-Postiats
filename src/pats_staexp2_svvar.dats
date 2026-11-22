@@ -52,6 +52,8 @@ staload
 CNTR = "./pats_counter.sats"
 staload GLOB = "./pats_global.sats"
 staload STMP = "./pats_stamp.sats"
+staload LOC = "./pats_location.sats"
+staload SYM = "./pats_symbol.sats"
 typedef stamp = $STMP.stamp
 overload compare with $STMP.compare_stamp_stamp
 
@@ -64,6 +66,8 @@ staload "./pats_staexp2.sats"
 typedef
 s2Var_struct = @{
   s2Var_loc= location
+, s2Var_declloc= location
+, s2Var_declsym= symbol
 , s2Var_cnt= $CNTR.count // the count
 , s2Var_srt= s2rt  // the sort
 (*
@@ -106,6 +110,8 @@ prval ((*void*)) = free_gc_elim {s2Var_struct?} (pfgc)
 //
 val () = begin
 p->s2Var_loc := loc;
+p->s2Var_declloc := $LOC.location_UNKNOWN ();
+p->s2Var_declsym := $SYM.symbol_empty;
 p->s2Var_cnt := cnt;
 p->s2Var_srt := s2t;
 (*
@@ -136,11 +142,14 @@ implement s2Var_make_var (loc, s2v) = let
 val cnt = $CNTR.counter_getinc (the_s2Var_name_counter)
 val stamp = $STMP.s2Var_stamp_make ()
 val s2t = s2var_get_srt s2v
+val locd = s2var_get_loc s2v
 val (pfgc, pfat | p) = ptr_alloc_tsz {s2Var_struct} (sizeof<s2Var_struct>)
 prval () = free_gc_elim {s2Var_struct?} (pfgc)
 //
 val () = begin
 p->s2Var_loc := loc;
+p->s2Var_declloc := locd;
+p->s2Var_declsym := s2var_get_sym s2v;
 p->s2Var_cnt := cnt;
 p->s2Var_srt := s2t;
 (*
@@ -316,6 +325,21 @@ s2Var_get_stamp (s2V) = $effmask_ref let
   val (vbox pf | p) = ref_get_view_ptr (s2V) in p->s2Var_stamp
 end // end of [s2Var_get_stamp]
 
+implement
+s2Var_get_loc (s2V) = $effmask_ref let
+  val (vbox pf | p) = ref_get_view_ptr (s2V) in p->s2Var_loc
+end // end of [s2Var_get_loc]
+
+implement
+s2Var_get_declloc (s2V) = $effmask_ref let
+  val (vbox pf | p) = ref_get_view_ptr (s2V) in p->s2Var_declloc
+end // end of [s2Var_get_declloc]
+
+implement
+s2Var_get_declsym (s2V) = $effmask_ref let
+  val (vbox pf | p) = ref_get_view_ptr (s2V) in p->s2Var_declsym
+end // end of [s2Var_get_declsym]
+
 end // end of [local]
 
 (* ****** ****** *)
@@ -445,14 +469,77 @@ end // end of [compare_s2Var_s2Var]
 //
 (* ****** ****** *)
 
+(* ****** ****** *)
+//
+// print-time name aliases: they are populated only around
+// selected follow-up error lines; the default (empty table)
+// keeps every dump byte-identical to the upstream format
+//
+val
+the_s2Var_alias_cnts : ref(List(int)) = ref(list_nil())
+val
+the_s2Var_alias_syms : ref(List(symbol)) = ref(list_nil())
+//
+implement
+s2Var_print_alias_add
+  (s2V, sym) = let
+  val cnt = $CNTR.count_get_int (s2Var_get_cnt s2V)
+  val cs = !the_s2Var_alias_cnts
+  val ss = !the_s2Var_alias_syms
+in
+  !the_s2Var_alias_cnts := list_cons (cnt, cs);
+  !the_s2Var_alias_syms := list_cons (sym, ss)
+end // end of [s2Var_print_alias_add]
+//
+fun
+s2Var_print_alias_get
+  (cnt0: int): symbol = let
+//
+fun
+loop
+(
+  cnt0: int
+, cs: List(int), ss: List(symbol)
+) : symbol =
+( case+ cs of
+| list_nil () => $SYM.symbol_empty
+| list_cons (cnt, cs) =>
+  (case+ ss of
+  | list_nil () => $SYM.symbol_empty
+  | list_cons (sym, ss) => if cnt = cnt0
+    then sym
+    else loop (cnt0, cs, ss)
+  )
+)
+//
+in
+  loop (cnt0, !the_s2Var_alias_cnts, !the_s2Var_alias_syms)
+end // end of [s2Var_print_alias_get]
+//
+implement
+s2Var_print_alias_clear ((*void*)) =
+(
+!the_s2Var_alias_cnts := list_nil ();
+!the_s2Var_alias_syms := list_nil ()
+)
+//
+(* ****** ****** *)
+
 implement
 fprint_s2Var (out, s2V) = let
-  val () = $CNTR.fprint_count (out, s2Var_get_cnt s2V)
+  val cnt = s2Var_get_cnt s2V
+  val () = (* print the aliased source-level name, if any *)
+    (case+ s2Var_print_alias_get ($CNTR.count_get_int cnt) of
+    | sym => if $SYM.eq_symbol_symbol (sym, $SYM.symbol_empty)
+        then $CNTR.fprint_count (out, cnt)
+        else $SYM.fprint_symbol (out, sym)
+    )
 (*
   val () = fprint_string (out, "(")
   val () = $STMP.fprint_stamp (out, s2Var_get_stamp s2V)
   val () = fprint_string (out, ")")
 *)
+//
 in
   // empty
 end // end of [fprint_s2Var]

@@ -57,6 +57,12 @@ staload _(*anon*) = "./pats_utils.dats"
 (* ****** ****** *)
 
 staload ERR = "./pats_error.sats"
+//
+(* ****** ****** *)
+
+staload LOC = "./pats_location.sats"
+staload SYM = "./pats_symbol.sats"
+typedef location = $LOC.location
 
 (* ****** ****** *)
 
@@ -408,6 +414,93 @@ end // end of [prerr_case_exhaustiveness_errmsg]
 
 (* ****** ****** *)
 
+(* ****** ****** *)
+
+local
+//
+fun
+s2exp_find_sVar
+  (s2e0: s2exp): Option_vt(s2Var) =
+let
+//
+  fun
+    loop
+    (stack: List(s2exp)
+    ): Option_vt(s2Var) =
+    ( case+ stack of
+    | list_nil () => None_vt ()
+    | list_cons (s2e, stack) =>
+        ( case+ s2e.s2exp_node of
+        | S2EVar (X) => Some_vt (X)
+        | S2Einvar (s2e) =>
+            loop (list_cons (s2e, stack))
+        | S2Eapp (s2f, s2es) =>
+            loop (list_cons (s2f, list_append (s2es, stack)))
+        | _ (* otherwise *) => loop stack
+        )
+    )
+//
+in
+  loop (list_sing (s2e0))
+end // end of [s2exp_find_sVar]
+//
+fun
+  s2exp_print_alias_add
+  ( s2e0: s2exp
+  ): void =
+let
+//
+  fun
+    loop
+    ( stack: List(s2exp)
+    ): void =
+    ( case+ stack of
+    | list_nil () => ()
+    | list_cons (s2e, stack) =>
+        (case+ s2e.s2exp_node of
+         | S2EVar (X) =>
+             let
+               val sym = s2Var_get_declsym X
+             in
+               if $SYM.eq_symbol_symbol (sym, $SYM.symbol_empty)
+                 then ()
+                 else s2Var_print_alias_add (X, sym)
+               // end of [if]
+             end // end of [let]
+         | S2Einvar (s2e) =>
+             loop (list_cons (s2e, stack))
+         | S2Eapp (s2f, s2es) =>
+             loop (list_cons (s2f, list_append (s2es, stack)))
+         | _ (* otherwise *) => loop stack)
+    )
+//
+in
+  loop (list_sing (s2e0))
+end // end of [s2exp_print_alias_add]
+//
+fun
+  prerr_sVar_bounds_errmsg
+  (lbs: s2VarBoundlst
+  ): void =
+  ( case+ lbs of
+  | list_nil () => ()
+  | list_cons (lb, lbs) =>
+      let
+        val locb = s2VarBound_get_loc lb
+        val () = s2exp_print_alias_add (s2VarBound_get_val lb)
+        val () = if $LOC.location_is_none locb
+          then ()
+          else {
+            val () = prerr_error3_loc (locb)
+            val () = prerrln! (": constraint bound: ", s2VarBound_get_val lb)
+          }
+      in
+        prerr_sVar_bounds_errmsg (lbs)
+      end // end of [let]
+  )
+//
+in // in of [local]
+
 implement
 c3nstr_solve_errmsg
   (c3t, unsolved) = let
@@ -434,6 +527,38 @@ case+ c3tk of
         prerr_error3_loc (loc0)
         val () =
         prerrln! (": unsolved constraint: ", c3t)
+        val () = (* the origin line: where the existential variable of the constraint was introduced *)
+          ( case+ c3t.c3nstr_node of
+          | C3NSTRprop (s2p) =>
+              ( case+ s2exp_find_sVar (s2p) of
+              | ~Some_vt (s2V) => {
+                  val locc = s2Var_get_loc s2V    (* created at *)
+                  val locd = s2Var_get_declloc s2V (* declared at *)
+                  val () = s2exp_print_alias_add (s2p) (* binder names for the follow-up lines *)
+                  val loc1 = if ~($LOC.location_is_none locd)
+                        then locd
+                        else locc
+                  val () =
+                        ( if $LOC.location_is_none loc1
+                          then ()
+                          else {
+                            val () = prerr_error3_loc (loc1)
+                            val () =
+                              (if ($LOC.location_beg_ntot loc1 =
+                                  $LOC.location_beg_ntot locc)
+                               then prerrln! (": constraint origin: ", s2p)
+                               else prerrln! (": constraint declared: ", s2p)
+                              )
+                          }
+                        )
+                  val () = prerr_sVar_bounds_errmsg (s2Var_get_lbs s2V)
+                  val () = prerr_sVar_bounds_errmsg (s2Var_get_ubs s2V)
+                  val () = s2Var_print_alias_clear ((*void*))
+                }
+              | ~None_vt () => (* no link can be gathered *) ()
+              )
+          | _ (* otherwise *) => ()
+          )
       in
         0 // this one is treated as an error
       end // end of [then]
@@ -530,6 +655,7 @@ case+ c3tk of
   } (* end of [C3TKsolver] *)
 //
 end // end of [c3nstr_solve_errmsg]
+end // end of [local]
 
 (* ****** ****** *)
 

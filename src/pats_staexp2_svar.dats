@@ -56,6 +56,7 @@ typedef symbol = $SYM.symbol
 //
 staload STMP = "./pats_stamp.sats"
 typedef stamp = $STMP.stamp
+staload LOC = "./pats_location.sats"
 overload compare with $STMP.compare_stamp_stamp
 //
 (* ****** ****** *)
@@ -72,6 +73,7 @@ s2var_struct = @{
 , s2var_tmplev= int // the template level
 , s2var_sVarset= s2Varset // existential variable occurrences
 , s2var_stamp= stamp // uniqueness
+, s2var_loc= location // the declaration location
 } // end of [s2var_struct]
 
 (* ****** ****** *)
@@ -102,7 +104,12 @@ in // in of [local]
 
 implement
 s2var_make_id_srt
-  (id, s2t) = let
+  (id, s2t) =
+  s2var_make_id_srt_loc ($LOC.location_UNKNOWN (), id, s2t)
+
+implement
+s2var_make_id_srt_loc
+  (loc, id, s2t) = let
 //
   val stamp = $STMP.s2var_stamp_make ()
   val (pfgc, pfat | p) = ptr_alloc<s2var_struct> ()
@@ -113,10 +120,16 @@ s2var_make_id_srt
   val () = p->s2var_tmplev := 0
   val () = p->s2var_sVarset := s2Varset_nil ()
   val () = p->s2var_stamp := stamp
+  val () = p->s2var_loc := loc
 //
 in
   ref_make_view_ptr (pfat | p)
-end // end of [s2var_make_id_srt]
+end // end of [s2var_make_id_srt_loc]
+
+implement
+s2var_get_loc (s2v) = $effmask_ref let
+  val (vbox pf | p) = ref_get_view_ptr (s2v) in p->s2var_loc
+end // end of [s2var_get_loc]
 
 implement
 s2var_get_sym (s2v) = $effmask_ref let
@@ -179,9 +192,10 @@ implement
 s2var_dup (s2v0) = let
   val id0 = s2var_get_sym s2v0
   val s2t0 = s2var_get_srt s2v0
+  val loc0 = s2var_get_loc s2v0
   val id_new = s2var_name_make_prefix ($SYM.symbol_get_name id0)
 in
-  s2var_make_id_srt (id_new, s2t0)
+  s2var_make_id_srt_loc (loc0, id_new, s2t0)
 end // end of [s2var_dup]
 
 (* ****** ****** *)

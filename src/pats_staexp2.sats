@@ -797,6 +797,8 @@ s2cstmap_find{a:type} (map: s2cstmap (a), key: s2cst):<> Option_vt (a)
 
 fun s2var_make_srt (s2t: s2rt): s2var
 fun s2var_make_id_srt (id: symbol, s2t: s2rt): s2var
+fun s2var_make_id_srt_loc (loc: location, id: symbol, s2t: s2rt): s2var
+fun s2var_get_loc (x: s2var):<> location // the declaration location
 fun s2var_dup (s2v: s2var): s2var // HX: s2var-duplication
 
 (* ****** ****** *)
@@ -943,6 +945,12 @@ fun s2Var_get_ubs (s2V: s2Var): s2VarBoundlst
 fun s2Var_set_ubs (s2V: s2Var, ubs: s2VarBoundlst): void
 //
 fun s2Var_get_stamp (s2V: s2Var):<> stamp
+fun s2Var_get_loc (s2V: s2Var):<> location
+fun s2Var_get_declloc (s2V: s2Var):<> location
+fun s2Var_get_declsym (s2V: s2Var):<> symbol //
+fun
+s2Var_print_alias_add (s2V: s2Var, sym: symbol): void //
+fun s2Var_print_alias_clear ((*void*)): void //
 
 (* ****** ****** *)
 //

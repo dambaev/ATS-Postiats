@@ -195,6 +195,11 @@ location_beg_nrow (loc) = loc.beg_nrow
 (* ****** ****** *)
 
 implement
+location_beg_ncol (loc) = loc.beg_ncol
+
+(* ****** ****** *)
+
+implement
 location_beg_ntot (loc) = loc.beg_ntot
 implement
 location_end_ntot (loc) = loc.end_ntot
@@ -324,6 +329,17 @@ location_make_pos_pos
 in
   location_make_fil_pos_pos (fil, pos1, pos2)
 end // end of [location_make_pos_pos]
+
+implement
+location_UNKNOWN () = let
+  var pos: position
+  val () = position_init (pos, ~1L, ~1, ~1)
+in
+  location_make_fil_pos_pos ($FIL.filename_dummy, pos, pos)
+end // end of [location_UNKNOWN]
+
+implement
+location_is_none (loc) = (loc.beg_ntot < 0L)
 
 (* ****** ****** *)
 

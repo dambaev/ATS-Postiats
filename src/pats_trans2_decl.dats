@@ -740,7 +740,7 @@ s1tavar_tr
   (d: s1tavar): s2tavar = let
   val loc = d.s1tavar_loc
   val s2t = s1rt_tr (d.s1tavar_srt)
-  val s2v = s2var_make_id_srt (d.s1tavar_sym, s2t)
+  val s2v = s2var_make_id_srt_loc (loc, d.s1tavar_sym, s2t)
   val () = the_s2expenv_add_svar (s2v)
 in
   s2tavar_make (loc, s2v)
@@ -1882,7 +1882,7 @@ in
           | Some (s1t) => s1rt_tr (s1t) | None () => s2rt_t0ype
         ) : s2rt // end of [val]
       in
-        s2var_make_id_srt (s1a.s1arg_sym, s2t)
+        s2var_make_id_srt_loc (s1a.s1arg_loc, s1a.s1arg_sym, s2t)
       end // end of [f]
       val s2vs = list_map_fun (s1as, f)
     in

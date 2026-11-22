@@ -76,6 +76,9 @@ test: \
 		test-type-inference19 \
 		test-type-inference20 \
 		test-type-inference22 \
+		test-type-inference23 \
+		test-type-inference24 \
+		test-type-inference26 \
 		test-type-inference
 
 
@@ -178,6 +181,14 @@ test-type-inference23: $(ATS_OBJS)
 test-type-inference24: $(ATS_OBJS)
 	$(ATSCC) $(ATSCCFLAGS) -o $@ ./DATS/$@.dats $(ATSLIBS) 2>&1 | sed  's/ [0-9]*(line=\([0-9]*\), offs=\([0-9]*\)) -- [0-9]*(line=\([0-9]*\), offs=\([0-9]*\)):/\1:\2:\3:\4/'
 	./$@
+
+test-type-inference25: $(ATS_OBJS)
+	$(ATSCC) $(ATSCCFLAGS) -o $@ ./DATS/$@.dats $(ATSLIBS) 2>&1 || true
+
+test-type-inference26: $(ATS_OBJS)
+	$(ATSCC) $(ATSCCFLAGS) -o $@ ./DATS/$@.dats $(ATSLIBS) 2>&1 | sed  's/ [0-9]*(line=\([0-9]*\), offs=\([0-9]*\)) -- [0-9]*(line=\([0-9]*\), offs=\([0-9]*\)):/\1:\2:\3:\4/'
+	./$@
+
 
 test-type-inference: $(ATS_OBJS)
 	$(ATSCC) $(ATSCCFLAGS) -o $@ ./DATS/$@.dats $(ATSLIBS) 2>&1 | sed  's/ [0-9]*(line=\([0-9]*\), offs=\([0-9]*\)) -- [0-9]*(line=\([0-9]*\), offs=\([0-9]*\)):/\1:\2:\3:\4/'

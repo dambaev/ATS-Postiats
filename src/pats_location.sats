@@ -108,6 +108,9 @@ fun location_get_bchar (loc: location): lint
 fun
 location_beg_nrow (loc: location): int // beg row count
 //
+fun
+location_beg_ncol (loc: location): int // beg col count
+//
 (* ****** ****** *)
 //
 fun
@@ -171,6 +174,12 @@ location_make_fil_pos_pos
 (
   fil: filename, pos1: position, pos2: position
 ) : location // end of [location_make_fil_pos_pos]
+
+(* the dummy location for compiler-generated entities *)
+fun
+location_UNKNOWN (): location //
+fun
+location_is_none (loc: location):<> bool //
 
 (* ****** ****** *)
 
