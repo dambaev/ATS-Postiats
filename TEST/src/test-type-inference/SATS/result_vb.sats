@@ -29,7 +29,7 @@ praxi
 praxi
   result_vb_succ
   {a,b:viewt@ype+}
-  ( x: !INV(a) >> result_vb( true, INV(a), INV(b))
+  ( x: !INV(b) >> result_vb( true, INV(a), INV(b))
   ):<prf> void
 
 dataviewtype Result_vt( fail: viewt@ype+, succ: viewt@ype+) =
@@ -42,7 +42,15 @@ fn
   pure_result_vt
   ( v: INV(succ)
   ):<>
-  Result_vt( fail, succ)
+  Result_vt( INV(fail), INV(succ))
+
+fn
+  {succ:viewt@ype+}
+  {fail:viewt@ype+}
+  fail_result_vt
+  ( v: INV(fail)
+  ):<>
+  Result_vt( INV(fail), INV(succ))
 
 fn
   {a:viewt@ype+}

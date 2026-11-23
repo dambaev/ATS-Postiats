@@ -6,6 +6,7 @@ staload "./../SATS/result_vb.sats"
 
 
 implement {succ}{fail}pure_result_vt( v) = Succ_vt( v)
+implement {succ}{fail}fail_result_vt( v) = Fail_vt( v)
 
 implement {a}{fail}{b}bind_result_vt( env, func) =
   case env of
