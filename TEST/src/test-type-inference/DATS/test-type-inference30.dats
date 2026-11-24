@@ -14,12 +14,13 @@ infixl 5 >>=
 vtypedef resource_t(i:int) = Option_vt(int i)
 
 fn
-  {env:viewt@ype+}
+  {env0:viewt@ype+}
+  {env1:viewt@ype+}
   free_env_func
-  ( env: !INV(env)
-  , func: (INV(env))-<fun1> void
+  ( env: !INV(env0)
+  , func: (INV(env0))-<fun1> INV(env1)
   ):<>
-  ((INV(env))-<fun1> void) = func
+  ((INV(env0))-<fun1> INV(env1)) = func
 
 
 fn
@@ -155,24 +156,24 @@ fn
               val free_env =
                     free_env_func
                     ( env1
-                    , lam env=<1> {
+                    , lam env=<1> env1 where {
                         val () = consumeObject( env.resource)
-                        val () = env.prev_free env.prev
+                        val env1 = env.prev_free env.prev
                       }
                     )
             }
           )
       >>= ( lam env =<fun1>
             ( if not_null = true
-              then pure env where {
-                  prval _ = $showtype not_null
+              then $showtype (Succ_vt env) where {
                   prval _ = $showtype env.0.resource
                   prval () = result_vb_unsucc( env.0.resource)
+                  prval _ = $showtype env.0.resource
                 }
-              else fail(some_error_vt()) where {
-                  prval _ = $showtype not_null
+              else $showtype (Fail_vt(some_error_vt())) where {
                   prval _ = $showtype env.0.resource
                   prval () = result_vb_unfail( env.0.resource)
+                  prval _ = $showtype env.0.resource
                   val (env0, free_env0) = env
                   val () = free_env0 env0
                 }
@@ -213,18 +214,18 @@ fn
               )
             ) where {
               prval _ = $showtype env
-              val ovalue = ensure_boss( env.0.prev.resource)
+              val ovalue = ensure_boss( env.0.resource)
             }
           )
       >>= ( lam env=<1> pure( $showtype env) where {
               prval () = env.0.prev.not_null_resource ()
-              val () = do_something( env.0.prev.prev.resource, $showtype env.0.boss_vt.boss)
+              val () = do_something( env.0.prev.resource, $showtype env.0.boss_vt.boss)
             }
           )
       >>= ( lam env=<1> pure( $showtype env) where {
               prval _ = $showtype env
               prval () = env.0.prev.not_null_resource ()
-              val () = do_something( env.0.prev.prev.resource, $showtype env.0.boss_vt.boss)
+              val () = do_something( env.0.prev.resource, $showtype env.0.boss_vt.boss)
             }
           )
       >>= ( lam env =<1> pure (Some_vt (g0ofg1 4)) where {
