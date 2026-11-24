@@ -4,18 +4,18 @@
 #define ATS_PACKNAME "result_vb"
 #define ATS_EXTERN_PREFIX "result_vb_"
 
-absvt@ype result_vb(c:bool, a:view+,b: view+)
+absvt@ype result_vb(c:bool, a:viewt@ype+,b: viewt@ype+)
 
 praxi
   result_vb_unsucc
   {a,b:viewt@ype+}
-  ( x: !result_vb( true, INV(a), INV(b)) >> b
+  ( x: !result_vb( true, INV(a), INV(b)) >> INV(b)
   ):<prf> void
 
 praxi
   result_vb_unfail
   {a,b:viewt@ype+}
-  ( x: !result_vb( false, INV(a), INV(b)) >> a
+  ( x: !result_vb( false, INV(a), INV(b)) >> INV(a)
   ):<prf> void
 
 praxi
