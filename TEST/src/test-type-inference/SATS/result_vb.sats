@@ -4,9 +4,7 @@
 #define ATS_PACKNAME "result_vb"
 #define ATS_EXTERN_PREFIX "result_vb_"
 
-dataview result_vb(c:bool, a:view+,b: view+) =
-  | fail_vb(false, a, b) of a
-  | succ_vb(true, a, b) of b
+absvt@ype result_vb(c:bool, a:view+,b: view+)
 
 praxi
   result_vb_unsucc
