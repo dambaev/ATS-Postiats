@@ -68,7 +68,7 @@ fn
   {i:int}
   ( res: !resource_t(i) >> result_vb(not_null, resource_t(i), [i>0] resource_t(i))
   ):
-  #[not_null:bool]
+  #[not_null:bool | not_null == true]
   bool(not_null) =
   (case res of
   | @Some_vt( some ) when some > 0 => true where {
@@ -165,12 +165,12 @@ fn
           )
       >>= ( lam env =<fun1>
             ( if not_null = true
-              then $showtype (Succ_vt env) where {
+              then $showtype (pure env) where {
                   prval _ = $showtype env.0.resource
                   prval () = result_vb_unsucc( env.0.resource)
                   prval _ = $showtype env.0.resource
                 }
-              else $showtype (Fail_vt(some_error_vt())) where {
+              else $showtype (fail(some_error_vt())) where {
                   prval _ = $showtype env.0.resource
                   prval () = result_vb_unfail( env.0.resource)
                   prval _ = $showtype env.0.resource
