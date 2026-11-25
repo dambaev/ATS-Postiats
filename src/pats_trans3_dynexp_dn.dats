@@ -236,9 +236,19 @@ of // case+
   // end of [D2Ewhere]
 //
 | D2Eann_funclo (d2e, _(*funclo*)) when (($GLOB.the_CHAINLAM_flag_get ()) > 0) =>
-  // [--chainlam]: the funclo ascription is peeled here so that the
-  // inner lambda is elaborated DOWN against the callee's domain
-    d2exp_trdn (d2e, s2hnf2exp (s2f0))
+    let
+    (* [--chainlam-einvar-scope]: the funclo ascription marks an ANNOTATED
+       lambda: its domain is known, so nested calls in its body must not be
+       switched into einvar body mode. Suppress the ENABLING of body mode
+       over this recursion (an enclosing unannotated lambda's mode, if any,
+       is left untouched). *)
+      val sup0 = $GLOB.the_CHAINLAM_lamsuppress_get ()
+      val () = $GLOB.the_CHAINLAM_lamsuppress_set (1)
+      val d3e = d2exp_trdn (d2e, s2hnf2exp (s2f0))
+      val () = $GLOB.the_CHAINLAM_lamsuppress_set (sup0)
+    in
+      d3e
+    end
   // end of [D2Eann_funclo]
 //
 | D2Eapplst
@@ -541,7 +551,8 @@ case+ s2e0.s2exp_node of
     // the skolem-escape analysis in AI_CONTEXT_BUGFIX2.md
     val chainlam_bf0 = $GLOB.the_CHAINLAM_bodyflag_get ()
     val () =
-      if $GLOB.the_CHAINLAM_flag_get () <> 0
+      if $GLOB.the_CHAINLAM_flag_get () <> 0 &&
+         $GLOB.the_CHAINLAM_lamsuppress_get () = 0
         then $GLOB.the_CHAINLAM_bodyflag_set (1)
         else ()
     val d3e_body = d2exp_trdn (d2e_body, s2e_res)
@@ -700,6 +711,7 @@ val ((*void*)) =
 //
 val () = lstaftc3nstr_finalize (lsaft)
 val ((*void*)) = i2nvresstate_update (loc0, invres)
+//
 //
 in
   d3exp_if (loc0, s2e0, d3e_cond, d3e_then, d3e_else)

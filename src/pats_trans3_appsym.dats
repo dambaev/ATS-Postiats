@@ -174,6 +174,48 @@ case+ d2as of
   )
 )
 //
+(*
+** [--chainlam-einvar-scope]: like [d2exp_is_inline_lam] but WITHOUT peeling
+** the funclo/effect ascriptions: a lambda carrying an ascription is ANNOTATED
+** (its domain is known before elaboration), and annotated lambdas must not
+** switch nested calls into einvar body mode.  This narrows the reach of the
+** einvar (body) mode to unannotated inline lambdas only.
+*)
+fun
+d2exp_is_inline_unann_lam
+( d2e: d2exp
+) : bool =
+( case+ d2e.d2exp_node of
+  | D2Elam_dyn _ => true
+  | D2Elaminit_dyn _ => true
+  | D2Esing d2e => d2exp_is_inline_unann_lam d2e
+  | _ (* including D2Eann_funclo/D2Eann_seff: annotated *) => false
+)
+//
+fun
+d2explst_has_inline_unann_lam (d2es: d2explst) : bool =
+(
+case+ d2es of
+| list_nil () => false
+| list_cons (d2e, d2es) =>
+    d2exp_is_inline_unann_lam d2e
+    || d2explst_has_inline_unann_lam d2es
+)
+//
+fun
+d2exparglst_has_inline_unann_lam (d2as: d2exparglst) : bool =
+(
+case+ d2as of
+| list_nil () => false
+| list_cons (d2a, d2as) => (
+    case+ d2a of
+    | D2EXPARGdyn (_, _, d2es) =>
+        d2explst_has_inline_unann_lam d2es
+        || d2exparglst_has_inline_unann_lam d2as
+    | _ => d2exparglst_has_inline_unann_lam d2as
+  )
+)
+//
 
 fun
 d2exp_trup_item
@@ -653,7 +695,7 @@ case+ d2as of
             // template applications elaborated inside such a lambda body get
             // solvable einvars instead of rigid template variables
             val chainlam_mode = ($GLOB.the_CHAINLAM_flag_get ()) <> 0 &&
-                  d2explst_has_inline_lam (d2es)
+                  d2explst_has_inline_unann_lam (d2es)
             val chainlam_mode0 =
                   ( if chainlam_mode
                     then (
@@ -916,7 +958,7 @@ case+ d3pis of
     // applications inside an inline unannotated lambda get einvars
     val d3e_fun = d3exp_trup_applst(d2e0, d3e_fun, xyz.1)
     val chainlam_rest = ($GLOB.the_CHAINLAM_flag_get ()) <> 0 &&
-          d2exparglst_has_inline_lam (xyz.2)
+          d2exparglst_has_inline_unann_lam (xyz.2)
     val chainlam_rest0 =
           ( if chainlam_rest then (
               let

@@ -135,6 +135,13 @@ fun the_CHAINLAM_PROOFARG_flag_set(flag: int): void
 // lambda argument (nested template applications must get einvars there)
 fun the_CHAINLAM_bodyflag_get(): int
 fun the_CHAINLAM_bodyflag_set(flag: int): void
+// [--chainlam-einvar-scope]: set while elaborating the body of an ASCRIBED
+// (annotated) lambda: an annotated lambda has its domain known beforehand,
+// so it must not switch nested calls into einvar body mode. The flag only
+// suppresses ENABLING of the body mode; an enclosing unannotated lambda's
+// mode stays in effect.
+fun the_CHAINLAM_lamsuppress_get(): int
+fun the_CHAINLAM_lamsuppress_set(flag: int): void
 //
 // [--std-error-header]: print error/warning headers as
 // file:line:col: error(N): ... (default OFF)
