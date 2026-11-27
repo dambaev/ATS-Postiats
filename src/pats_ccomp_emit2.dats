@@ -13,12 +13,12 @@
 ** the terms of  the GNU GENERAL PUBLIC LICENSE (GPL) as published by the
 ** Free Software Foundation; either version 3, or (at  your  option)  any
 ** later version.
-** 
+**
 ** ATS is distributed in the hope that it will be useful, but WITHOUT ANY
 ** WARRANTY; without  even  the  implied  warranty  of MERCHANTABILITY or
 ** FITNESS FOR A PARTICULAR PURPOSE.  See the  GNU General Public License
 ** for more details.
-** 
+**
 ** You  should  have  received  a  copy of the GNU General Public License
 ** along  with  ATS;  see the  file COPYING.  If not, please write to the
 ** Free Software Foundation,  51 Franklin Street, Fifth Floor, Boston, MA
@@ -64,6 +64,9 @@ staload "./pats_hidynexp.sats"
 (* ****** ****** *)
 
 staload "pats_ccomp.sats"
+
+staload "./pats_errmsg.sats"
+staload _(*anon*) = "./pats_errmsg.dats"
 
 (* ****** ****** *)
 
@@ -132,6 +135,25 @@ and aux_funval2
   out: FILEref
 , pmv_fun: primval, hse_fun: hisexp, isclo: &bool
 ) : void = let
+//
+val () =
+(
+case+ hse_fun.hisexp_node of
+| HSEfun _ => ()
+| _(*non-lambda*) => let
+    val () =
+      prerr_errccomp_loc (pmv_fun.primval_loc)
+    val () =
+      prerrln! (": aux_funval2: the function-valued argument is not a lambda expression")
+    val () =
+      prerrln! (": aux_funval2: pmv_fun = ", pmv_fun)
+    val () =
+      prerrln! (": aux_funval2: hse_fun = ", hse_fun)
+    val () = assertloc (false)
+  in
+    // nothing
+  end // end of [_]
+) : void // end of [val]
 //
 (*
 val () = println! ("aux_funval2: pmv_fun = ", pmv_fun)
