@@ -13,12 +13,12 @@
 ** the terms of  the GNU GENERAL PUBLIC LICENSE (GPL) as published by the
 ** Free Software Foundation; either version 3, or (at  your  option)  any
 ** later version.
-** 
+**
 ** ATS is distributed in the hope that it will be useful, but WITHOUT ANY
 ** WARRANTY; without  even  the  implied  warranty  of MERCHANTABILITY or
 ** FITNESS FOR A PARTICULAR PURPOSE.  See the  GNU General Public License
 ** for more details.
-** 
+**
 ** You  should  have  received  a  copy of the GNU General Public License
 ** along  with  ATS;  see the  file COPYING.  If not, please write to the
 ** Free Software Foundation,  51 Franklin Street, Fifth Floor, Boston, MA
@@ -127,7 +127,7 @@ d2exp_s2effopt_of_d2exp
     opt: s2effopt_vt
   ) =>
     d2e0.d2exp_node of
-  | D2Eann_seff (d2e, s2fe) => 
+  | D2Eann_seff (d2e, s2fe) =>
       let val () = opt := Some_vt s2fe in d2e end
   | _ => let
       val () = opt := None_vt () in d2e0
@@ -557,7 +557,81 @@ case+ s2e0.s2exp_node of
         else ()
     val d3e_body = d2exp_trdn (d2e_body, s2e_res)
     val () = $GLOB.the_CHAINLAM_bodyflag_set (chainlam_bf0)
-//
+    //
+    // [--chainlam]: codomain assign-check.  DOWN elaboration of a
+    // record/tuple against an unbound var *defers* (neither binds nor
+    // bounds the var), and this routine never checks the constructed
+    // body against s2e_res afterwards.  When s2e_res is a bare
+    // var/einvar (the chainlam step-result slot) that leaves the slot
+    // dark for the whole chain.  Perform the deferred assign here.
+    //
+    val () =
+          if $GLOB.the_CHAINLAM_flag_get () <> 0
+          then
+          let
+            val s2f_res = s2exp2hnf (s2e_res)
+            val s2e_res1 = s2hnf2exp (s2f_res)
+            //
+            // the styleq driver routes (tyrec, S2Eapp) to a mismatch arm; if
+            // the codomain head is an einvar/var (the chainlam step slot),
+            // hand that slot directly to the solver.
+            //
+            val (s2e_slot, needs) =
+                  ( case+ s2e_res1.s2exp_node of
+                  | S2Einvar _ => (s2e_res1, true)
+                  | S2EVar _ => (s2e_res1, true)
+                  | _ (* concrete codomain: trdn already checked *) =>
+                      (s2e_res1, false)
+                  )
+          in
+            if needs
+            then
+            let
+              //
+              // Hand the constructed body type to the slot directly: the
+              // generic solver defers this unification (its occurcheck counts
+              // sort-expression mentions of the slot var in the payload's
+              // witness sorts as occurrences; no term-level cycle exists and
+              // the link cannot be circular for an inline lambda body).
+              //
+              val s2e_body = d3exp_get_type (d3e_body)
+              val s2f_body = s2exp2hnf (s2e_body)
+            in
+              ( case+ (s2hnf2exp (s2f_body)).s2exp_node of
+              | S2Einvar _ => ((* defer: body not concrete; nothing to bind *))
+              | S2EVar _ => ((* defer: body not concrete; nothing to bind *))
+              | _ (* concrete body *) =>
+                ( case+ s2e_res1.s2exp_node of
+                | S2Einvar s2e_in =>
+                  ( case+ s2e_in.s2exp_node of
+                  | S2EVar s2V =>
+                      let
+                        val opt = s2Var_get_link (s2V)
+                      in
+                        ( case+ opt of
+                        | None () => s2Var_set_link (s2V, Some s2e_body)
+                        | Some _ => ((* already bound *))
+                        )
+                      end
+                  | _ => ((*void*))
+                  )
+                | S2EVar s2V =>
+                    let
+                      val opt = s2Var_get_link (s2V)
+                    in
+                      ( case+ opt of
+                      | None () => s2Var_set_link (s2V, Some s2e_body)
+                      | Some _ => ((* already bound *))
+                      )
+                    end
+                | _ => ((*void*))
+                )
+              )
+            end
+            else ((*void*))
+          end
+          else ((*void*))
+    //
     val () = the_d2varenv_check (loc0)
     val () = if lin > 0 then the_d2varenv_check_llam (loc0)
 //
@@ -658,6 +732,7 @@ val ctr_then = c3nstroptref_make_none(loc_then)
 val d3e_then = let
   val (pfpush|()) =
     trans3_env_push((*void*))
+  val () = trans3_linkjournal_open ()
   val () =
     trans3_env_hypadd_propopt(
       d2e_cond.d2exp_loc
@@ -665,6 +740,7 @@ val d3e_then = let
     ) (* trans3_env_hypadd_propopt *)
   val d3e_then = d2exp_trdn(d2e_then, s2e0)
   val () = trans3_env_add_cnstr_ref (ctr_then)
+  val () = trans3_linkjournal_close_undo ()
   val () = trans3_env_pop_and_add_main (pfpush | loc_then)
 in
   d3e_then
@@ -689,6 +765,7 @@ val loc_else = d2e_else.d2exp_loc
 val ctr_else = c3nstroptref_make_none(loc_else)
 val d3e_else = let
   val (pfpush|()) = trans3_env_push()
+  val () = trans3_linkjournal_open ()
   val () =
     trans3_env_hypadd_propopt_neg
     (
@@ -697,6 +774,7 @@ val d3e_else = let
     ) (* trans3_env_hypadd_propopt_neg *)
   val d3e_else = d2exp_trdn(d2e_else, s2e0)
   val () = trans3_env_add_cnstr_ref(ctr_else)
+  val () = trans3_linkjournal_close_undo ()
   val () = trans3_env_pop_and_add_main(pfpush | loc_else)
 in
   d3e_else
@@ -711,7 +789,6 @@ val ((*void*)) =
 //
 val () = lstaftc3nstr_finalize (lsaft)
 val ((*void*)) = i2nvresstate_update (loc0, invres)
-//
 //
 in
   d3exp_if (loc0, s2e0, d3e_cond, d3e_then, d3e_else)

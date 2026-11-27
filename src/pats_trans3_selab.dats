@@ -13,12 +13,12 @@
 ** the terms of  the GNU GENERAL PUBLIC LICENSE (GPL) as published by the
 ** Free Software Foundation; either version 3, or (at  your  option)  any
 ** later version.
-** 
+**
 ** ATS is distributed in the hope that it will be useful, but WITHOUT ANY
 ** WARRANTY; without  even  the  implied  warranty  of MERCHANTABILITY or
 ** FITNESS FOR A PARTICULAR PURPOSE.  See the  GNU General Public License
 ** for more details.
-** 
+**
 ** You  should  have  received  a  copy of the GNU General Public License
 ** along  with  ATS;  see the  file COPYING.  If not, please write to the
 ** Free Software Foundation,  51 Franklin Street, Fifth Floor, Boston, MA
@@ -64,6 +64,7 @@ stadef loc_t = $LOC.location
 (* ****** ****** *)
 
 staload "./pats_staexp2.sats"
+staload GLOB = "./pats_global.sats" // for the [--chainlam] flag
 staload "./pats_staexp2_util.sats"
 staload "./pats_stacst2.sats"
 staload "./pats_dynexp2.sats"
@@ -178,7 +179,7 @@ auxerr
   val ((*void*)) = prerr_newline ()
 in
   the_trans3errlst_add(T3E_d3exp_arrdim(loc0, s2es_dim, d3es_ind))
-end // end of [auxerr] 
+end // end of [auxerr]
 //
 val nind = list_length(ind)
 val ndim = list_length(dim)
@@ -285,6 +286,28 @@ case+ ls2es of
 end // end of [labfind_lincheck]
 
 fun
+  find_lb_tyrec_selab
+  ( s2e: s2exp
+  , lab0: label
+  ): s2expopt =
+( if $GLOB.the_CHAINLAM_flag_get () = 0
+    then None{s2exp} ()
+    else
+      ( case+ s2e.s2exp_node of
+      | S2Einvar s2e =>
+        ( case+ s2e.s2exp_node of
+        | S2EVar s2V => s2Var_find_lb_tyrec_withlab (s2V, lab0)
+        | _ (*rest-of-s2exp*) => None{s2exp} ()
+        )
+      | S2EVar s2V => s2Var_find_lb_tyrec_withlab (s2V, lab0)
+      | _ (*rest-of-s2exp*) => None{s2exp} ()
+      )
+)
+// end of [find_lb_tyrec_selab]
+
+
+
+fun
 auxlab_sexp
 (
   loc0: loc_t, s2e: s2exp, d3l: d3lab
@@ -370,7 +393,7 @@ of // case+
 *)
     | Some(d2s) => let
         val () =
-        prerr_error3_loc(loc0) 
+        prerr_error3_loc(loc0)
         val () =
         prerrln! (
           ": overloaded dot-symbol: [", d2s, "] should be applied."
@@ -380,20 +403,42 @@ of // case+
         s2exp_t0ype_err((*void*))
       end // end of [Some]
     | None((*void*)) => let
-        val () =
-        prerr_error3_loc(loc0)
-        val () =
-        prerr! (
-          ": [", lab0, "] cannot be found"
-        ) (* end of [val] *)
-        val () =
-        prerrln! (
-          ": the type [", s2e, "] is expected to be a tyrec(record)."
-        ) (* end of [val] *)
-        val () = the_trans3errlst_add(T3E_s2exp_selab_tyrec(loc0, s2e))
+        //
+        // [--chainlam]: before failing, try to tie the projected var
+        // back to a lower bound that already is a tyrec containing the
+        // label (see [find_lb_tyrec_selab]); then project from that shape.
+        //
       in
-        s2exp_t0ype_err((*void*))
-      end // end of [None]
+        ( case+ find_lb_tyrec_selab (s2e, lab0) of
+        | Some (s2e1) =>
+          let
+            val () =
+                  ( case+ s2e.s2exp_node of
+                  | S2Einvar s2e2 =>
+                    ( case+ s2e2.s2exp_node of
+                    | S2EVar s2V => s2Var_set_link (s2V, Some s2e1)
+                    | _ (*rest-of-s2exp*) => ((*void*))
+                    )
+                  | S2EVar s2V => s2Var_set_link (s2V, Some s2e1)
+                  | _ (*rest-of-s2exp*) => ((*void*))
+                  )
+          in
+            auxlab_sexp (loc0, s2e1, d3l, lab0, linrest, sharing)
+          end
+        | None () =>
+          let
+            val () = prerr_error3_loc(loc0)
+            val () = prerr! ( ": [", lab0, "] cannot be found")
+            val () =
+              prerrln! (
+                ": the type [", s2e, "] is expected to be a tyrec(record)."
+              ) (* end of [val] *)
+            val () = the_trans3errlst_add(T3E_s2exp_selab_tyrec(loc0, s2e))
+          in
+            s2exp_t0ype_err((*void*))
+          end // end of [None]
+        )
+      end // end of [chainlam tie-back / None]
    end (* rest-of-s2exp *)
 //
 end // end of [auxlab_shnf]
@@ -866,7 +911,7 @@ then
 {
 //
 val () =
-prerr_error3_loc (loc0) 
+prerr_error3_loc (loc0)
 val () =
 prerrln!
   (": overloaded dot-symbol should be applied.")
@@ -960,7 +1005,7 @@ then
 {
 //
 val () =
-prerr_error3_loc (loc0) 
+prerr_error3_loc (loc0)
 val () =
 prerrln!
   (": overloaded dot-symbol should be applied.")

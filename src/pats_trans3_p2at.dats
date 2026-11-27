@@ -1356,10 +1356,37 @@ s2e.s2exp_node of
         // [--chainlam]: when a record pattern is being checked against a
         // not-yet-solved type variable (as happens for a named unannotated
         // lambda value), synthesize the record type from the pattern and check
-        // the pattern against it. The type variable itself is deliberately left
-        // unsolved: merging the synthesized type into it would block the real
-        // record type from being merged into it later at the use site.
+        // the pattern against it.
+        //
+        // The synthesized shape is then tied back to the unsolved scrutinee:
+        // when the real record type reaches the scrutinee later (the slot gets
+        // linked by the use site), unification follows the link and refines the
+        // freshly created field types that the pattern variables were given.
+        // Leaving the scrutinee untouched severs the pattern variables from the
+        // real type: later record-field selections then see an unsolved hole
+        // (or, worse, converge on a wrong component of an outer pair).
         val s2e_syn = p2at_syn_type (p2t0)
+        val () =
+        (
+          case+ s2e.s2exp_node
+          of
+          | S2Einvar (e) =>
+            (case+ e.s2exp_node
+             of
+             | S2EVar _ => {
+                 val _(*nerr*) =
+                   $SOL.s2exp_equal_solve (loc0, e, s2e_syn)
+               }
+             | _ (* non-var under einvar: tysub on the wrapper *) => {
+                 val _(*nerr*) =
+                   $SOL.s2exp_equal_solve (loc0, s2e, s2e_syn)
+               }
+             )
+          | _ => {
+              val _(*nerr*) =
+                $SOL.s2exp_equal_solve (loc0, s2e, s2e_syn)
+            }
+        )
       in
         p2at_trdn_rec (p2t0, s2exp2hnf (s2e_syn))
       end

@@ -203,10 +203,156 @@ s2Var_set_svar (s2V, xopt) = let
 in
   p->s2Var_svar := xopt
 end // end of [s2Var_set_svar]
+(* ****** ****** *)
+(*
+** [--chainlam-exp]: transactional link journal for if-branch regions.
+**
+** A tysub link is a global write to a meta variable, but a branch-local
+** hypothesis (e.g. the [not_null = true] added for the then-branch of an
+** if) only justifies it inside that branch.  Without a rollback, a
+** bool-index link minted in one branch leaks into the sibling branch
+** (the else-branch then sees [b := true_bool] while operating under the
+** negated hypothesis).  While a branch journal frame is open, every link
+** write for a bool-sort meta records the pre-write state (link plus both
+** bound lists; and the same state for the link target whenever a variable
+** is linked into a variable, since the bounds flow above rewrites that
+** target too).  Closing the frame replays the log backwards with raw
+** field restores, bypassing the orientation logic entirely.
+*)
+typedef
+tlink_frame = List (tlink_undo_state)
+(* end of [tlink_frame] *)
+val the_tlink_frames:
+  ref (List (tlink_frame)) =
+  ref_make_elt<List(tlink_frame)>(list_nil ())
+(* end of [the_tlink_frames] *)
+implement
+trans3_linkjournal_record (s2V, link) =
+{
+  val frames = !the_tlink_frames
+  val () =
+    (case+ frames of
+     | list_nil () => () // no frame open: nothing to record
+     | list_cons (es, fs) =>
+       {
+         val () =
+           $effmask_ref
+           (
+             let
+               val entry =
+                 (s2V,
+                  s2Var_get_link (s2V),
+                  s2Var_get_lbs (s2V),
+                  s2Var_get_ubs (s2V))
+             in
+               !the_tlink_frames :=
+                 list_cons (list_cons (entry, es), fs)
+             end // end of [let]
+           )
+         val () =
+           (case+ link of
+            | Some (s2e_link) =>
+              (case+ s2e_link.s2exp_node of
+               | S2EVar (s2V2) =>
+                 if s2V2 != s2V
+                   then
+                   (
+                     case+ !the_tlink_frames of
+                     | list_nil () => ()
+                     | list_cons (es2, fs2) =>
+                       $effmask_ref
+                       (
+                         let
+                           val entry2 =
+                             (s2V2,
+                              s2Var_get_link (s2V2),
+                              s2Var_get_lbs (s2V2),
+                              s2Var_get_ubs (s2V2))
+                         in
+                           !the_tlink_frames :=
+                             list_cons (list_cons (entry2, es2), fs2)
+                         end // end of [let]
+                       ) // end of [case+]
+                   )
+                   else ((*self: already recorded*))
+               | _ (*non-variable link*) => ())
+            | None () => ())
+       }
+    )
+} // end of [trans3_linkjournal_record]
+//
+implement
+trans3_linkjournal_open () =
+(
+  // [--chainlam]: the link journal is only meaningful under [--chainlam],
+  // where einvar bool-index metas are shared across branches. In plain mode
+  // each branch gets its own fresh meta and there is no cross-branch link
+  // leak, so the journal must stay entirely inert (no frames => record and
+  // close_undo are already frame-guarded no-ops). Leaving it un-gated
+  // restores bool links during plain-mode branch close and breaks downstream
+  // plain-mode libraries (bytestring-sqf constraint solver at 261).
+  if $GLOB.the_CHAINLAM_flag_get () <> 0
+  then
+    !the_tlink_frames :=
+      list_cons (list_nil (), !the_tlink_frames)
+  else ()
+) // end of [trans3_linkjournal_open]
+implement
+trans3_linkjournal_close_undo () =
+(
+  case+ !the_tlink_frames of
+  | list_nil () => () // unbalanced: be silent
+  | list_cons (es, fs) =>
+    let
+      val () = !the_tlink_frames := fs
+      val () =
+        $effmask_ref (trans3_linkjournal_undo_entries (es))
+    in
+      ()
+    end // end of [let]
+) // end of [trans3_linkjournal_close_undo]
+//
+implement
+trans3_linkjournal_undo_one (entry) =
+let
+  val (s2V, link, lbs, ubs) = entry
+  val (vbox(pf) | p) = ref_get_view_ptr (s2V)
+  val () = p->s2Var_link := link
+  val () = $effmask_ref (s2Var_set_lbs (s2V, lbs))
+  val () = $effmask_ref (s2Var_set_ubs (s2V, ubs))
+in
+  ()
+end // end of [trans3_linkjournal_undo_one]
+//
+implement
+trans3_linkjournal_undo_entries (es) =
+(
+  case+ es of
+  | list_nil () => ()
+  | list_cons (entry, es) =>
+    let
+      val () =
+        $effmask_ref (trans3_linkjournal_undo_one (entry))
+    in
+      $effmask_ref
+      (trans3_linkjournal_undo_entries (es))
+    end // end of [let]
+) // end of [trans3_linkjournal_undo_entries]
+(* ****** ****** *)
+//
 implement
 s2Var_set_link (s2V, link) = {
-  // [--chainlam-exp]: self-var expression captured before the view-pointer
-  // is taken (see the flip below)
+  // [--chainlam-exp]: journal the pre-write state of bool-sort metas
+  // while an if-branch frame is open (the branch pop rolls them back;
+  // see the header comment above).  This hook sees *every* link write
+  // since it sits in the single link-write choke point.
+  val () = $effmask_ref
+    (if s2rt_is_bool (s2Var_get_srt (s2V))
+     then trans3_linkjournal_record (s2V, link)
+     else ())
+  //
+  // [--chainlam]: self-var expression captured before the view-pointer is
+  // taken (it is used by the flip below)
   val s2e_self = s2exp_Var (s2V)
   val (vbox pf | p) = ref_get_view_ptr (s2V)
   val cnt = $CNTR.count_get_int (s2Var_get_cnt (s2V))

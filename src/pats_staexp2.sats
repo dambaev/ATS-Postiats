@@ -943,6 +943,28 @@ fun s2Var_set_lbs (s2V: s2Var, lbs: s2VarBoundlst): void
 //
 fun s2Var_get_ubs (s2V: s2Var): s2VarBoundlst
 fun s2Var_set_ubs (s2V: s2Var, ubs: s2VarBoundlst): void
+(* ****** ****** *)
+(*
+** [--chainlam-exp]: if-branch link journal (implemented in svvar):
+** a frame is opened for each conditional branch and closed with an undo
+** of the bool-sort meta links minted inside the branch.  See the header
+** comment in pats_staexp2_svvar.dats.
+*)
+typedef
+tlink_undo_state =
+(s2Var, s2expopt, s2VarBoundlst, s2VarBoundlst)
+fun trans3_linkjournal_open (): void
+fun trans3_linkjournal_close_undo (): void
+fun
+trans3_linkjournal_record
+  (s2V: s2Var, link: s2expopt): void
+fun
+trans3_linkjournal_undo_one
+  (entry: tlink_undo_state): void
+fun
+trans3_linkjournal_undo_entries
+  (es: List (tlink_undo_state)): void
+(* ****** ****** *)
 //
 fun s2Var_get_stamp (s2V: s2Var):<> stamp
 fun s2Var_get_loc (s2V: s2Var):<> location
@@ -957,6 +979,11 @@ fun s2Var_print_alias_clear ((*void*)): void //
 fun s2VarBound_make
   (loc: location, s2f: s2exp): s2VarBound
 fun s2VarBound_get_loc (x: s2VarBound): location
+fun
+s2Var_find_lb_tyrec_withlab
+  (s2V: s2Var, lab0: label): s2expopt
+// end of [s2Var_find_lb_tyrec_withlab]
+
 fun s2VarBound_get_val (x: s2VarBound): s2exp
 //
 (* ****** ****** *)

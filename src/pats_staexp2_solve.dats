@@ -13,12 +13,12 @@
 ** the terms of  the GNU GENERAL PUBLIC LICENSE (GPL) as published by the
 ** Free Software Foundation; either version 3, or (at  your  option)  any
 ** later version.
-** 
+**
 ** ATS is distributed in the hope that it will be useful, but WITHOUT ANY
 ** WARRANTY; without  even  the  implied  warranty  of MERCHANTABILITY or
 ** FITNESS FOR A PARTICULAR PURPOSE.  See the  GNU General Public License
 ** for more details.
-** 
+**
 ** You  should  have  received  a  copy of the GNU General Public License
 ** along  with  ATS;  see the  file COPYING.  If not, please write to the
 ** Free Software Foundation,  51 Franklin Street, Fifth Floor, Boston, MA
@@ -68,6 +68,7 @@ macdef effset_subset = $EFF.effset_subset
 (* ****** ****** *)
 
 staload "./pats_staexp2.sats"
+staload GLOB = "./pats_global.sats"
 staload "./pats_staexp2_util.sats"
 staload "./pats_staexp2_error.sats"
 
@@ -403,6 +404,63 @@ s2hnf_tyleq_solve_ubs_err
   loc: location
 , s2f: s2hnf, ubs: s2VarBoundlst, err: &int
 ) : void // end of [s2hnf_tyleq_solve_ubs_err]
+(* ****** ****** *)
+
+fun
+  lab_present_selab
+  ( lab0: label
+  , ls2es: labs2explst
+  ): bool =
+  ( case+ ls2es of
+  | list_cons (ls2e, ls2es) =>
+      let
+        val SLABELED (l, _, _) = ls2e
+      in
+        if $LAB.compare_label_label (lab0, l) = 0
+          then true
+          else lab_present_selab (lab0, ls2es)
+      end
+  | list_nil () => false
+  )
+// end of [lab_present_selab]
+
+implement
+  s2Var_find_lb_tyrec_withlab
+  ( s2V: s2Var
+  , lab0: label
+  ): s2expopt =
+let
+//
+  fun
+    loop
+    ( lbs: s2VarBoundlst
+    , lab0: label
+    ): s2expopt =
+    ( case+ lbs of
+    | list_nil () => None{s2exp} ()
+    | list_cons (lb, lbs) =>
+        let
+          val s2e = s2VarBound_get_val(lb)
+          val s2e = s2hnf2exp(s2exp2hnf(s2e))
+        in
+          ( case+ s2e.s2exp_node of
+          | S2Etyrec (_, _, ls2es) =>
+              ( if lab_present_selab (lab0, ls2es)
+                  then Some{s2exp} (s2e)
+                  else loop (lbs, lab0)
+              )
+          | _ (*non-tyrec bound*) => loop (lbs, lab0)
+          )
+        end
+    )
+  // end of [loop]
+//
+in
+  loop (s2Var_get_lbs (s2V), lab0)
+end // end of [s2Var_find_lb_tyrec_withlab]
+
+(* ****** ****** *)
+
 
 (* ****** ****** *)
 //
@@ -421,6 +479,28 @@ s2hnf_equal_solve_lVar_err_nck
 , s2f1: s2hnf, s2f2: s2hnf, s2V1: s2Var, err: &int
 ) : void // end of [s2hnf_equal_solve_lVar_err_nck]
 //
+(* ****** ****** *)
+
+fun
+  cnt_s2cstlst
+  ( xs: s2cstlst
+  ): int =
+( case+ xs of
+| list_cons (_, xs) => 1 + cnt_s2cstlst (xs)
+| list_nil () => 0
+)
+// end of [cnt_s2cstlst]
+//
+fun
+  cnt_s2varlst
+  (xs: s2varlst
+  ): int =
+( case+ xs of
+| list_cons (_, xs) => 1 + cnt_s2varlst (xs)
+| list_nil () => 0
+)
+// end of [cnt_s2varlst]
+
 (* ****** ****** *)
 
 implement
@@ -444,9 +524,22 @@ val
 (ans, s2cs, s2vs, s2Vs) =
 s2Var_occurcheck_s2exp(s2V1, s2e2)
 //
+// [--chainlam]: occurrences found in the sVarset of a *binder* var
+// (recorded in s2cs/s2vs) are forward references: binders of a
+// previously materialized payload intentionally mention the step
+// result slot that is being resolved now.  They must not block the
+// binding; only direct occurrences (counted outside s2cs/s2vs) are
+// real cycles.
+//
+val nbound =
+      (if $GLOB.the_CHAINLAM_flag_get () <> 0
+       then ( cnt_s2cstlst (s2cs) + cnt_s2varlst (s2vs))
+       else 0
+      )
+//
 in
 //
-if ans = 0 then let
+if ans = 0 orelse (ans <= nbound) then let
   val () = s2Varlst_add_sVarlst(s2Vs, s2V1)
 in
   s2hnf_equal_solve_lVar_err_nck(loc0, s2f1, s2f2, s2V1, err)
@@ -512,7 +605,7 @@ end // end of [val]
 } // end of [if] // end of [val]
 //
 in
-  // nothing  
+  // nothing
 end // end of [s2hnf_equal_solve_lVar_err_nck]
 
 (* ****** ****** *)
@@ -555,10 +648,19 @@ val
 (ans, s2cs, s2vs, s2Vs) =
 s2Var_occurcheck_s2exp(s2V2, s2e1)
 //
+// [--chainlam]: see the note in [s2hnf_equal_solve_lVar_err]:
+// binder-sVarset mentions are forward references, not cycles.
+//
+val nbound =
+      (if $GLOB.the_CHAINLAM_flag_get () <> 0
+       then ( cnt_s2cstlst (s2cs) + cnt_s2varlst (s2vs))
+       else 0
+      )
+//
 in
 //
 if
-(ans = 0)
+(ans = 0 orelse ans <= nbound)
 then let
   val () = s2Varlst_add_sVarlst(s2Vs, s2V2)
 in
@@ -1167,6 +1269,22 @@ in
   s2Var_merge_szexp_err(loc0, s2V1, s2ze2, err)
 end // end of [val]
 //
+// [--chainlam]: var-var at DOWN time must not only record bounds: the
+// bounds stay on the intermediate var while the chain later grows links
+// (hnf consults only the terminal), so nothing concrete ever reaches the
+// end of the chain. Link the two (already link-resolved) vars and let
+// the bounds-migration in [pats_staexp2_svvar] carry them to the end.
+//
+val () = if $GLOB.the_CHAINLAM_flag_get () <> 0
+      then
+        ( case+ s2e2.s2exp_node of
+        | S2EVar s2V2 =>
+            if s2V2 != s2V1
+              then s2Var_set_link (s2V1, Some s2e2)
+              else ((*void*))
+        | _ (* non-var *) => ((*void*))
+        )
+      else ((*void*))
 val () = let
   val lbs = s2Var_get_lbs(s2V1)
 in
@@ -1214,6 +1332,19 @@ in
   s2Var_merge_szexp_err(loc0, s2V2, s2ze1, err)
 end // end of [val]
 //
+// [--chainlam]: see the note at [s2hnf_tyleq_solve_lVar_err]: the mirror
+// case (the left side is the var) must link as well.
+//
+val () = if $GLOB.the_CHAINLAM_flag_get () <> 0
+      then
+        ( case+ s2e1.s2exp_node of
+        | S2EVar s2V1 =>
+            if s2V1 != s2V2
+              then s2Var_set_link (s2V2, Some s2e1)
+              else ((*void*))
+        | _ (* non-var *) => ((*void*))
+        )
+      else ((*void*))
 val () = let
   val ubs = s2Var_get_ubs(s2V2)
 in
@@ -1632,7 +1763,7 @@ if
 then () where
 {
 //
-  val () = 
+  val () =
   the_staerrlst_add
   (STAERR_s2exp_tyleq(loc0, s2e10, s2e20))
 //
@@ -1673,7 +1804,7 @@ case+ s2es1 of
 | list_nil() =>
   (
   case+ s2es2 of
-  | list_nil () => 0 | list_cons _ => ~1 
+  | list_nil () => 0 | list_cons _ => ~1
   ) // end of [list_nil]
 | list_cons(s2e1, s2es1) =>
   (
@@ -1705,7 +1836,7 @@ val () =
 val () =
   the_staerrlst_add(STAERR_s2explst_length(loc0, sgn))
 //
-} // end of [val] 
+} // end of [val]
 in
   // nothing
 end // end of [s2explst_tyleq_solve_err]
@@ -1850,7 +1981,7 @@ loop = s2hnf_tyleq_solve_lbs_err
 (*
 val () = let
 //
-val lbs = 
+val lbs =
 list_map_fun
 ( lbs
 , lam lb =<1> s2VarBound_get_val(lb)
@@ -2060,7 +2191,7 @@ s2e2.s2exp_node
    S2Evar s2v2) => let
     val sgn = compare_s2var_s2var(s2v1, s2v2)
   in
-    case+ sgn of 
+    case+ sgn of
     | _ when sgn > 0 =>
         trans3_env_hypadd_bind(loc0, s2v1, s2f2)
     | _ when sgn < 0 =>
@@ -2122,7 +2253,7 @@ s2explst_hypequal_solve
 val () =
 println!
   ("s2explst_hypequal_solve: s2es1 = ", s2es1)
-val () = 
+val () =
 println!
   ("s2explst_hypequal_solve: s2es2 = ", s2es2)
 *)
