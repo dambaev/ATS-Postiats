@@ -500,6 +500,67 @@ fun
 | list_nil () => 0
 )
 // end of [cnt_s2varlst]
+//
+// [--chainlam]: a lower/upper bound of a var whose VALUE is a var that is
+// (or whose link chain reaches) the owning var is a vacuous constraint
+// (A >= A). Re-solving the bound list at [s2hnf_tyleq_solve_lbs_err] then
+// re-enters the solver on the very same (var, goal) pair; the re-entry is
+// state-invariant and never terminates. Drop such bounds (chainlam-gated).
+// The check below is purely structural: no [s2exp2hnf] (it would side-effect
+// instantiate einvar-headed bounds earlier than the solver would).
+//
+fun
+  solve_link_reaches
+  {depth:nat}
+  .<depth>.
+  ( s2V: s2Var
+  , target: s2Var
+  , depth: int depth
+  ): bool =
+  if depth <= 0
+    then false
+    else
+      ( case+ s2Var_get_link (s2V) of
+      | None () => false
+      | Some s2e =>
+        ( case+ s2e.s2exp_node of
+        | S2EVar s2V2 =>
+            ( if s2V2 = target
+              then true
+              else solve_link_reaches (s2V2, target, depth-1)
+            )
+        | _ (* non-var link *) => false
+        )
+      )
+// end of [solve_link_reaches]
+//
+fun
+  drop_self_bounds
+  ( loc0: location
+  , lbs: s2VarBoundlst
+  , s2V: s2Var
+  ): s2VarBoundlst =
+  ( case+ lbs of
+  | list_nil () => list_nil ()
+  | list_cons (lb, lbs) => let
+      val loc_lb = s2VarBound_get_loc (lb)
+      val s2e = s2VarBound_get_val (lb)
+      val is_self =
+        ( case+ s2e.s2exp_node of
+        | S2EVar s2V2 =>
+            ( s2V2 = s2V
+              orelse solve_link_reaches (s2V2, s2V, 64)
+            )
+        | _ (* non-var value: can never resolve to a var *) => false )
+      val lbs = drop_self_bounds (loc0, lbs, s2V)
+    in
+      if is_self
+      then lbs
+      else list_cons (s2VarBound_make (loc_lb, s2e), lbs)
+    end
+  )
+// end of [drop_self_bounds]
+
 
 (* ****** ****** *)
 
@@ -1287,6 +1348,10 @@ val () = if $GLOB.the_CHAINLAM_flag_get () <> 0
       else ((*void*))
 val () = let
   val lbs = s2Var_get_lbs(s2V1)
+  val lbs =
+    if $GLOB.the_CHAINLAM_flag_get () <> 0
+      then drop_self_bounds (loc0, lbs, s2V1)
+      else lbs
 in
   s2hnf_tyleq_solve_lbs_err(loc0, lbs, s2f2, err)
 end // end of [val]
@@ -1347,6 +1412,10 @@ val () = if $GLOB.the_CHAINLAM_flag_get () <> 0
       else ((*void*))
 val () = let
   val ubs = s2Var_get_ubs(s2V2)
+  val ubs =
+    if $GLOB.the_CHAINLAM_flag_get () <> 0
+      then drop_self_bounds (loc0, ubs, s2V2)
+      else ubs
 in
   s2hnf_tyleq_solve_ubs_err(loc0, s2f1, ubs, err)
 end // end of [val]
