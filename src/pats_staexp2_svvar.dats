@@ -340,6 +340,39 @@ trans3_linkjournal_undo_entries (es) =
 ) // end of [trans3_linkjournal_undo_entries]
 (* ****** ****** *)
 //
+(* ****** ****** *)
+//
+// [--chainlam] tripwire helper: does the link chain of
+// [s2V] reach [target]?  The depth bound doubles as the
+// termination guard for the walk itself, in case the chain
+// already contains a cycle.
+//
+extern fun
+  link_chain_reaches
+  ( s2V: s2Var
+  , target: s2Var
+  , depth: int
+  ): bool
+//
+implement link_chain_reaches (s2V, target, depth) =
+  if depth <= 0
+    then false
+    else
+      ( case+ s2Var_get_link (s2V) of
+      | None () => false
+      | Some s2e =>
+        ( case+ s2e.s2exp_node of
+        | S2EVar s2V2 =>
+            ( if s2V2 = target
+              then true
+              else link_chain_reaches (s2V2, target, depth-1)
+            )
+        | _ (* non-var link *) => false
+        )
+      )
+//
+(* ****** ****** *)
+//
 implement
 s2Var_set_link (s2V, link) = {
   // [--chainlam-exp]: journal the pre-write state of bool-sort metas
@@ -350,6 +383,38 @@ s2Var_set_link (s2V, link) = {
     (if s2rt_is_bool (s2Var_get_srt (s2V))
      then trans3_linkjournal_record (s2V, link)
      else ())
+  // [--chainlam] tripwire (warning only, no state change): writing
+  // A -> A, or A -> B whose link chain reaches A back, creates a cycle
+  // in the link graph.  The bounds solver may then re-resolve a bound
+  // that returns the owning variable and re-enter the same (var, goal)
+  // state with no state change (infinite recursion; guarded at read
+  // time by [drop_self_bounds] in pats_staexp2_solve.dats).  This
+  // warning records the write so the producing code can be found.
+  val () =
+    ( case+ link of
+    | Some s2e_link =>
+      ( case+ s2e_link.s2exp_node of
+      | S2EVar s2V2 =>
+        ( if s2V2 = s2V
+          then
+            prerrln!
+              ("[warning][s2Var_set_link] self-link A->A on var#",
+               $STMP.stamp_get_int (s2Var_get_stamp (s2V)),
+               " (chainlam=", $GLOB.the_CHAINLAM_flag_get (), ")")
+          else if link_chain_reaches (s2V2, s2V, 64)
+            then
+              prerrln!
+                ("[warning][s2Var_set_link] cyclic link: var# links into a var whose chain reaches it back: var#",
+                 $STMP.stamp_get_int (s2Var_get_stamp (s2V)),
+                 " -> var#",
+                 $STMP.stamp_get_int (s2Var_get_stamp (s2V2)),
+                 " (chainlam=", $GLOB.the_CHAINLAM_flag_get (), ")")
+            else ()
+        )
+      | _ (* non-var link *) => ()
+      )
+    | _ (* unlink / no link *) => ()
+    )
   //
   // [--chainlam]: self-var expression captured before the view-pointer is
   // taken (it is used by the flip below)
