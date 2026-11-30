@@ -291,7 +291,8 @@ trans3_linkjournal_open () =
   // close_undo are already frame-guarded no-ops). Leaving it un-gated
   // restores bool links during plain-mode branch close and breaks downstream
   // plain-mode libraries (bytestring-sqf constraint solver at 261).
-  if $GLOB.the_CHAINLAM_flag_get () <> 0
+  if $GLOB.the_CHAINLAM_flag_get () <> 0 &&
+     $GLOB.the_CHAINLAM_bodyflag_get () <> 0
   then
     !the_tlink_frames :=
       list_cons (list_nil (), !the_tlink_frames)
